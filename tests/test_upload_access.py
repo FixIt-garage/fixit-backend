@@ -90,3 +90,9 @@ def test_unknown_upload_is_404(client: TestClient, test_session_factory) -> None
 
 def test_api_responses_disable_content_sniffing(client: TestClient) -> None:
     assert client.get("/health").headers["x-content-type-options"] == "nosniff"
+
+
+
+def test_avatar_name_must_look_like_a_stored_file(client: TestClient) -> None:
+    assert client.get("/media/avatars/..%2F.env").status_code in (404, 422)
+    assert client.get("/media/avatars/not-a-file.txt").status_code == 422

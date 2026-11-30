@@ -1,8 +1,5 @@
-from pathlib import Path
-
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.exception_handlers import register_exception_handlers
@@ -43,13 +40,8 @@ app.include_router(service_centers.router)
 app.include_router(users.router)
 app.include_router(volunteer_requests.router)
 app.include_router(uploads.router)
-
-# Uploaded files are served from MEDIA_ROOT (local storage).
-# Uploaded files are served from MEDIA_ROOT (local storage).
-# Only avatars are public static files. Chat photos are private: GET /uploads/{id}/file.
-avatars_dir = Path(settings.media_root) / "avatars"
-avatars_dir.mkdir(parents=True, exist_ok=True)
-app.mount(f"{settings.media_url}/avatars", StaticFiles(directory=avatars_dir), name="avatars")
+# Public avatars: /media/avatars/... Chat photos are private: GET /uploads/{id}/file.
+app.include_router(uploads.media_router)
 
 
 @app.middleware("http")

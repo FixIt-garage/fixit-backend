@@ -90,7 +90,7 @@ def create_upload(db: Session, owner: User, kind: UploadKind, data: bytes) -> Up
     path = f"{folder}/{uuid.uuid4().hex}.{extension}"
 
     storage = get_storage()
-    storage.save(path, content)
+    storage.save(path, content, content_type)
 
     upload = Upload(
         owner_id=owner.id,

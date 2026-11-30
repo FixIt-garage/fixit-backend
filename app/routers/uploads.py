@@ -1,9 +1,20 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Path,
+    Request,
+    UploadFile,
+    status,
+)
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.dependencies import get_current_user
 from app.db import get_db
 from app.models.upload import Upload, UploadKind
@@ -13,6 +24,14 @@ from app.services import upload as upload_service
 from app.services.storage import get_storage
 
 router = APIRouter(prefix="/uploads", tags=["Uploads"])
+# Public avatars, e.g. /media/avatars/<name>.jpg. Served from the storage, local or S3.
+media_router = APIRouter(prefix=settings.media_url, tags=["Uploads"])
+
+IMAGE_RESPONSES = {
+    200: {"content": {"image/jpeg": {}, "image/png": {}}, "description": "The image"},
+}
+# Stored names are a uuid4 hex and an extension; anything else is not one of our files.
+AVATAR_NAME_PATTERN = r"^[0-9a-f]{32}\.(jpg|png)$"
 
 
 def upload_url(request: Request, upload: Upload) -> str:
@@ -22,7 +41,7 @@ def upload_url(request: Request, upload: Upload) -> str:
     GET /uploads/{id}/file, which checks the token and the conversation.
     """
     if upload.kind == UploadKind.AVATAR:
-        return str(request.url_for("avatars", path=upload.path.removeprefix("avatars/")))
+        return str(request.url_for("avatars", name=upload.path.removeprefix("avatars/")))
     return str(request.url_for("get_upload_file", upload_id=upload.id))
 
 
@@ -73,9 +92,9 @@ def create_upload(
 
 @router.get(
     "/{upload_id}/file",
-    response_class=FileResponse,
+    response_class=Response,
     responses={
-        200: {"content": {"image/jpeg": {}, "image/png": {}}, "description": "The image"},
+        **IMAGE_RESPONSES,
         404: {"description": "No such file, or the current user may not see it"},
     },
 )
@@ -83,16 +102,43 @@ def get_upload_file(
     upload_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> FileResponse:
+) -> Response:
     """Download an uploaded file: your own, or a chat photo shared with you in a conversation."""
     upload = upload_service.get_upload(db, upload_id)
     # 404 rather than 403, so other people's upload ids cannot be discovered.
     if upload is None or not upload_service.can_view(db, upload, current_user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
-    return FileResponse(
-        get_storage().local_path(upload.path),
+    try:
+        content = get_storage().read(upload.path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found") from exc
+
+    return Response(
+        content,
         media_type=upload.content_type,
         # Private photo: no cache may keep it, so after logout or losing access it is gone.
         headers={"Cache-Control": "no-store"},
+    )
+
+
+@media_router.get(
+    "/avatars/{name}",
+    name="avatars",
+    response_class=Response,
+    responses={**IMAGE_RESPONSES, 404: {"description": "No such avatar"}},
+)
+def get_avatar(name: Annotated[str, Path(pattern=AVATAR_NAME_PATTERN)]) -> Response:
+    """Public avatar image. No token needed: avatars are shown on public profiles."""
+    try:
+        content = get_storage().read(f"avatars/{name}")
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found") from exc
+
+    media_type = "image/png" if name.endswith(".png") else "image/jpeg"
+    # Every upload gets a new name, so a cached avatar never goes stale.
+    return Response(
+        content,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
