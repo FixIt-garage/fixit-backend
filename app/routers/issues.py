@@ -206,6 +206,7 @@ def get_issue(
     master_data = None
     if assigned_master is not None and master_user is not None:
         master_data = {
+            "id": assigned_master.id,
             "name": f"{master_user.first_name} {master_user.last_name}",
             "rating": assigned_master.rating,
         }

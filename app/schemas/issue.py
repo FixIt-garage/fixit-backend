@@ -74,6 +74,7 @@ class IssueStatusEventRead(BaseSchema):
 
 
 class AssignedMasterRead(BaseSchema):
+    id: int
     name: str
     rating: Decimal | None
 
