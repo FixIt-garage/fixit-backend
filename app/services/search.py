@@ -152,7 +152,8 @@ def search_service_centers(
         filters.append(func.lower(func.trim(Company.city)) == city.strip().lower())
 
     if category_id is not None:
-        filters.append(Company.categories.any(Category.id == category_id))
+        category_ids = _get_category_tree(category_id)
+        filters.append(Company.categories.any(Category.id.in_(category_ids)))
 
     if q and q.strip():
         pattern = f"%{q.strip()}%"
