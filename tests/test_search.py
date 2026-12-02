@@ -175,6 +175,75 @@ def test_search_masters_filters_sorting_and_pagination(
     assert next_body["items"][0]["rating"] == 4.2
 
 
+def test_search_masters_by_parent_category(
+    client,
+    test_session_factory,
+):
+    with test_session_factory() as db:
+        parent, service = create_category(db)
+
+        child = Category(
+            name="Child category",
+            slug=f"child-{uuid4().hex}",
+            name_uk="Дочірня категорія",
+            parent_id=parent.id,
+        )
+        db.add(child)
+        db.flush()
+
+        grandchild = Category(
+            name="Grandchild category",
+            slug=f"grandchild-{uuid4().hex}",
+            name_uk="Вкладена категорія",
+            parent_id=child.id,
+        )
+        db.add(grandchild)
+        db.flush()
+
+        other_parent, other_service = create_category(db)
+        other_child = Category(
+            name="Other child category",
+            slug=f"other-child-{uuid4().hex}",
+            name_uk="Інша дочірня категорія",
+            parent_id=other_parent.id,
+        )
+        db.add(other_child)
+        db.flush()
+
+        create_master(
+            db,
+            child,
+            service,
+            email="master-child-category@example.com",
+        )
+        create_master(
+            db,
+            grandchild,
+            service,
+            email="master-grandchild-category@example.com",
+        )
+        create_master(
+            db,
+            other_child,
+            other_service,
+            email="master-other-category@example.com",
+        )
+
+        parent_id = parent.id
+        db.commit()
+
+    response = client.get(
+        "/search/masters",
+        params={"category_id": parent_id},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+
+    assert body["total"] == 2
+    assert len(body["items"]) == 2
+
+
 def test_search_masters_by_text(
     client,
     test_session_factory,
