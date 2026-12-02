@@ -20,6 +20,23 @@ def _to_float(value: Decimal | None) -> float | None:
     return None if value is None else float(value)
 
 
+def _get_category_tree(category_id: int):
+    category_tree = (
+        select(Category.id.label("id"))
+        .where(Category.id == category_id)
+        .cte(name="category_tree", recursive=True)
+    )
+
+    category_tree = category_tree.union(
+        select(Category.id).join(
+            category_tree,
+            Category.parent_id == category_tree.c.id,
+        )
+    )
+
+    return select(category_tree.c.id)
+
+
 def search_masters(
     db: Session,
     city: str | None = None,
@@ -46,7 +63,8 @@ def search_masters(
         filters.append(func.lower(func.trim(User.city)) == city.strip().lower())
 
     if category_id is not None:
-        filters.append(Master.categories.any(Category.id == category_id))
+        category_ids = _get_category_tree(category_id)
+        filters.append(Master.categories.any(Category.id.in_(category_ids)))
 
     if q and q.strip():
         pattern = f"%{q.strip()}%"
@@ -134,7 +152,8 @@ def search_service_centers(
         filters.append(func.lower(func.trim(Company.city)) == city.strip().lower())
 
     if category_id is not None:
-        filters.append(Company.categories.any(Category.id == category_id))
+        category_ids = _get_category_tree(category_id)
+        filters.append(Company.categories.any(Category.id.in_(category_ids)))
 
     if q and q.strip():
         pattern = f"%{q.strip()}%"
