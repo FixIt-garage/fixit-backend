@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -12,6 +12,7 @@ from app.routers import (
     masters,
     search,
     service_centers,
+    uploads,
     users,
     volunteer_requests,
 )
@@ -38,6 +39,17 @@ app.include_router(search.router)
 app.include_router(service_centers.router)
 app.include_router(users.router)
 app.include_router(volunteer_requests.router)
+app.include_router(uploads.router)
+# Public avatars: /media/avatars/... Chat photos are private: GET /uploads/{id}/file.
+app.include_router(uploads.media_router)
+
+
+@app.middleware("http")
+async def no_content_sniffing(request: Request, call_next):
+    """Browsers must trust our Content-Type and never guess, e.g. treat an image as HTML."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @app.get("/", response_model=RootResponse)
