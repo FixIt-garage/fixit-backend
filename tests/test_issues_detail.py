@@ -113,6 +113,7 @@ def test_get_issue_returns_assigned_master(
 
     body = detail_response.json()
     assert body["assigned_master"] == {
+        "id": master_id,
         "name": "Test User",
         "rating": "4.80",
     }
